@@ -1,0 +1,27 @@
+version: 2
+updates:
+  # The actions in .github/workflows, all in one weekly pull request.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    # Wait a week after a release, so a bad or hijacked one is likely caught
+    # and pulled before it reaches this repo.
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns: ["*"]
+
+  # Python packages in requirements.txt, all in one weekly pull request, with
+  # the same wait. None has a version set yet, so installs already get the
+  # newest. Updates start here once versions are set.
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      pip:
+        patterns: ["*"]
