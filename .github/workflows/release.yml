@@ -17,10 +17,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v3
+        uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v4
+        uses: actions/setup-python@v7
         with:
           python-version: '3.x'
 
@@ -52,7 +52,7 @@ jobs:
         shell: bash
 
       - name: Upload binary as artifact
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@v7
         with:
           name: latest-binary
           path: |
@@ -70,7 +70,7 @@ jobs:
         run: mkdir -p dist
 
       - name: Download binaries from build jobs
-        uses: actions/download-artifact@v3
+        uses: actions/download-artifact@v8
         with:
           name: latest-binary
           path: dist
