@@ -1,7 +1,6 @@
 name: Build and Release Binaries
 
-permissions:
-  contents: write
+permissions: {}
 
 on:
   push:
@@ -11,16 +10,28 @@ on:
 jobs:
   build:
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
     strategy:
       matrix:
-        os: [ubuntu-latest, macos-13, macos-latest, windows-latest]
+        include:
+          - os: ubuntu-latest
+            binary: ubuntu_student_log_script
+          - os: macos-15-intel
+            binary: macos_student_log_script
+          - os: macos-latest
+            binary: macos_m1_student_log_script
+          - os: windows-latest
+            binary: student_log_script.exe
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v3
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@v4
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.x'
 
@@ -29,62 +40,42 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Create dist directories if not exist
-        run: |
-          mkdir -p dist
-        shell: bash
-
       - name: Build binary with PyInstaller
-        run: |
-          if [[ "${{ matrix.os }}" == 'ubuntu-latest' ]]; then
-            pyinstaller --onefile student_log_script.py --name ubuntu_student_log_script
-            ls -lhaR dist/
-          elif [[ "${{ matrix.os }}" == 'macos-13' ]]; then
-            pyinstaller --onefile student_log_script.py --name macos_student_log_script
-            ls -lhaR dist/
-          elif [[ "${{ matrix.os }}" == 'macos-latest' ]]; then
-            pyinstaller --onefile student_log_script.py --name macos_m1_student_log_script
-            ls -lhaR dist/
-          elif [[ "${{ matrix.os }}" == 'windows-latest' ]]; then
-            pyinstaller --onefile student_log_script.py --name student_log_script.exe
-            ls -R dist/
-          fi
+        run: pyinstaller --onefile student_log_script.py --name "$BINARY"
         shell: bash
+        env:
+          BINARY: ${{ matrix.binary }}
 
+      # Each build needs its own artifact name: uploads can't share one.
       - name: Upload binary as artifact
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: latest-binary
-          path: |
-            dist/ubuntu_student_log_script
-            dist/macos_student_log_script
-            dist/macos_m1_student_log_script
-            dist/student_log_script.exe
+          name: ${{ matrix.binary }}
+          path: dist/${{ matrix.binary }}
+          if-no-files-found: error
 
+  # Only this job can write to the repository, and it runs no project code.
   release:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
-      - name: Create dist directories for release
-        run: mkdir -p dist
-
       - name: Download binaries from build jobs
-        uses: actions/download-artifact@v3
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: latest-binary
           path: dist
-
-      - name: List dist folder contents (debug step)
-        run: ls -lhaR dist/
+          merge-multiple: true
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            dist/ubuntu_student_log_script
-            dist/macos_student_log_script
-            dist/macos_m1_student_log_script
-            dist/student_log_script.exe
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # A release made on the website already exists: only add the files.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "$GITHUB_REF_NAME"
+          fi
